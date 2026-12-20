@@ -34,17 +34,13 @@ const addImageWithFixedSize = async (
     const img = new Image();
     img.src = compressed;
     img.onload = () => {
-      let imgWidth = img.width;
-      let imgHeight = img.height;
-      const aspectRatio = imgWidth / imgHeight;
-      if (imgWidth > imgHeight) {
-        imgWidth = maxWidth;
-        imgHeight = maxWidth / aspectRatio;
-      } else {
-        imgHeight = maxHeight;
-        imgWidth = maxHeight * aspectRatio;
-      }
-      doc.addImage(compressed, "JPEG", x, y, imgWidth, imgHeight, undefined, "FAST");
+      // Fit inside BOTH bounds so wide/short signatures never overflow the signature box.
+      const scale = Math.min(maxWidth / img.width, maxHeight / img.height);
+      const imgWidth = img.width * scale;
+      const imgHeight = img.height * scale;
+      const centeredX = x + (maxWidth - imgWidth) / 2;
+      const centeredY = y + (maxHeight - imgHeight) / 2;
+      doc.addImage(compressed, "JPEG", centeredX, centeredY, imgWidth, imgHeight, undefined, "FAST");
       resolve();
     };
     img.onerror = () => resolve();
