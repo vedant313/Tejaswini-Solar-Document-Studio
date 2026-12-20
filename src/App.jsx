@@ -235,6 +235,8 @@ export default function App() {
   const [ocrText,setOcrText] = useState("");
   const [aadhaar,setAadhaar] = useState(null);
   const [aadhaarPreview,setAadhaarPreview] = useState("");
+  const [vendorSignature,setVendorSignature] = useState(() => { try { return localStorage.getItem("tejaswini-vendor-signature-v1") || ""; } catch { return ""; } });
+  useEffect(() => { try { if (vendorSignature) localStorage.setItem("tejaswini-vendor-signature-v1", vendorSignature); else localStorage.removeItem("tejaswini-vendor-signature-v1"); } catch { setStatus("Vendor signature could not be saved. Use a smaller image."); } }, [vendorSignature]);
   const [customPhone,setCustomPhone] = useState("");
   const [phones,setPhones] = useState([{label:"Dhule",number:"9765312906"},{label:"Pune",number:"8485056509"}]);
   const [selectedPhone,setSelectedPhone] = useState("9765312906");
@@ -295,6 +297,17 @@ export default function App() {
     setAadhaar(file);
     if (file.type.startsWith("image/")) setAadhaarPreview(URL.createObjectURL(file)); else setAadhaarPreview("");
     setStatus("Aadhaar file selected. It stays in this browser session unless you choose to export it.");
+  };
+  const uploadSignature = async (file, type) => {
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) { setStatus("Signature must be PNG, JPG, or WebP."); return; }
+    if (file.size > 2 * 1024 * 1024) { setStatus("Signature image must be smaller than 2 MB."); return; }
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      if (type === "vendor") setVendorSignature(dataUrl);
+      else update("customerSignature", dataUrl);
+      setStatus(type === "vendor" ? "Vendor signature saved in this browser for future customers." : "Customer signature added to this customer record.");
+    } catch { setStatus("Could not read signature image. Please try another file."); }
   };
   const addPhone = () => {
     const n = customPhone.replace(/\D/g,"");
@@ -392,7 +405,9 @@ export default function App() {
           agreementDate: clean(form.applicationDate),
           vendorName: clean(form.vendorName || form.companyName),
           customerSignature: form.customerSignature,
-          companyStamp: form.companyStamp
+          customerSignature: form.customerSignature,
+          companyStamp: vendorSignature,
+          vendorSignature
         };
         const blob = await generateModelAgreement(originalForm, false);
         showPdfPreview(blob, "Model Agreement", "model-agreement.pdf");
@@ -453,6 +468,9 @@ export default function App() {
         invertermanufacture: clean(form.inverterMake === "Other" ? form.customInverterMake : form.inverterMake),
         aadharImage: (kind === "wcr" && aadhaar && aadhaar.type.startsWith("image/")) ? await fileToDataUrl(aadhaar) : "",
         aadharNumber: "",
+        customerSignature: form.customerSignature,
+        companyStamp: vendorSignature,
+        vendorSignature
       };
       if (kind === "annexure") {
         const blob = await generateDCR(originalForm, false);
@@ -502,6 +520,10 @@ export default function App() {
           <Labeled label="Company mobile number"><select value={selectedPhone} onChange={e=>{setSelectedPhone(e.target.value);update("installerPhone",e.target.value)}}>{phones.map(p=><option key={p.number} value={p.number}>{p.number.replace(/(\d{5})(\d{5})/,"$1 $2")} — {p.label}</option>)}</select></Labeled>
         </div>
         <div className="addPhone"><input value={customPhone} onChange={e=>setCustomPhone(e.target.value)} inputMode="numeric" placeholder="Add another 10-digit mobile number"/><button className="secondary" onClick={addPhone}>＋ Add number</button></div>
+        <div className="grid two signatureUploads">
+          <Labeled label="Vendor signature (save once for all customers)"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>uploadSignature(e.target.files?.[0], "vendor")}/></Labeled>
+          <div>{vendorSignature && <><img src={vendorSignature} alt="Saved vendor signature" style={{maxWidth:"220px",maxHeight:"76px",objectFit:"contain",border:"1px solid #ddd",borderRadius:"8px",padding:"6px"}}/><button type="button" className="secondary" onClick={()=>{setVendorSignature("");setStatus("Saved vendor signature removed from this browser.");}}>Remove vendor signature</button></>}</div>
+        </div>
       </div>
     </details>
     <section className="card">
@@ -538,6 +560,11 @@ export default function App() {
         <Labeled label="Inverter capacity (kW)"><select value={form.inverterCapacity} onChange={e=>update("inverterCapacity",e.target.value)}><option value="">Auto from panel capacity</option>{inverterSizes.map(size=><option key={size} value={String(size)}>{size} kW</option>)}<option value="other">Other — enter manually</option></select></Labeled>
         {form.inverterCapacity==="other" && <Labeled label="Custom inverter capacity (kW)">{input("customInverterCapacity","e.g. 7.5","number")}</Labeled>}
       </div>
+    </section>
+    <section className="card signatureCard">
+      <div className="sectionHead"><div><span className="step">04</span><h2>Customer signature</h2></div><span className="muted">Upload separately for each customer.</span></div>
+      <Labeled label="Customer signature (PNG / JPG / WebP)"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>uploadSignature(e.target.files?.[0], "customer")}/></Labeled>
+      {form.customerSignature && <div style={{marginTop:12}}><img src={form.customerSignature} alt="Customer signature preview" style={{maxWidth:"240px",maxHeight:"90px",objectFit:"contain",border:"1px solid #ddd",borderRadius:"8px",padding:"6px"}}/><button type="button" className="secondary" onClick={()=>update("customerSignature","")}>Remove customer signature</button></div>}
     </section>
     <details className="card optionalCard">
       <summary className="settingsSummary"><span><strong>Optional: Aadhaar image for WCR</strong><small>{aadhaar ? "Selected: " + aadhaar.name : "Only needed when the report requires an Aadhaar image"}</small></span><span className="settingsToggle">＋</span></summary>
