@@ -1,6 +1,32 @@
 import { jsPDF } from 'jspdf';
 import type { FormData } from "./types";
 
+const removeSignatureBackground = (imgData: string, maxDimension = 700) =>
+  new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) return resolve(imgData);
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      const data = pixels.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const darkness = 255 - Math.min(data[i], data[i + 1], data[i + 2]);
+        const inkAlpha = Math.max(0, Math.min(255, Math.round((darkness - 12) * 1.25)));
+        data[i + 3] = Math.min(data[i + 3], inkAlpha);
+      }
+      context.putImageData(pixels, 0, 0);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    img.onerror = () => resolve(imgData);
+    img.src = imgData;
+  });
+
 const addImageWithFixedSize = async (
   doc: jsPDF,
   imgData: string,
@@ -10,27 +36,20 @@ const addImageWithFixedSize = async (
   maxHeight: number
 ) => {
   return new Promise<void>((resolve) => {
-    const img = new Image();
-    img.src = imgData;
-
-    img.onload = () => {
-      let imgWidth = img.width;
-      let imgHeight = img.height;
-      const aspectRatio = imgWidth / imgHeight;
-
-      // Resize while maintaining aspect ratio
-      if (imgWidth > imgHeight) {
-        imgWidth = maxWidth;
-        imgHeight = maxWidth / aspectRatio;
-      } else {
-        imgHeight = maxHeight;
-        imgWidth = maxHeight * aspectRatio;
-      }
-
-      // Add image to PDF without compression
-      doc.addImage(imgData, imgData.startsWith("data:image/png") ? "PNG" : "JPEG", x, y, imgWidth, imgHeight);
-      resolve();
-    };
+    removeSignatureBackground(imgData, 700).then((transparentSignature) => {
+      const img = new Image();
+      img.src = transparentSignature;
+      img.onload = () => {
+        const scale = Math.min(maxWidth / img.width, maxHeight / img.height);
+        const imgWidth = img.width * scale;
+        const imgHeight = img.height * scale;
+        const centeredX = x + (maxWidth - imgWidth) / 2;
+        const centeredY = y + (maxHeight - imgHeight) / 2;
+        doc.addImage(transparentSignature, "PNG", centeredX, centeredY, imgWidth, imgHeight, undefined, "FAST");
+        resolve();
+      };
+      img.onerror = () => resolve();
+    });
 
     img.onerror = () => resolve(); // Continue without breaking if image fails
   });
