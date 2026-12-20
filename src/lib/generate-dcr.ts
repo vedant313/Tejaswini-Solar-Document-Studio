@@ -22,6 +22,32 @@ const compressImageForPdf = (imgData: string, maxDimension = 1200, quality = 0.5
     img.src = imgData;
   });
 
+const removeSignatureBackground = (imgData: string, maxDimension = 700) =>
+  new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) return resolve(imgData);
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      const data = pixels.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const darkness = 255 - Math.min(data[i], data[i + 1], data[i + 2]);
+        const inkAlpha = Math.max(0, Math.min(255, Math.round((darkness - 12) * 1.25)));
+        data[i + 3] = Math.min(data[i + 3], inkAlpha);
+      }
+      context.putImageData(pixels, 0, 0);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    img.onerror = () => resolve(imgData);
+    img.src = imgData;
+  });
+
 const addImageWithFixedSize = async (
   doc: jsPDF,
   imgData: string,
@@ -30,7 +56,7 @@ const addImageWithFixedSize = async (
   maxWidth: number,
   maxHeight: number
 ) => {
-  const compressed = await compressImageForPdf(imgData, 700, 0.5);
+  const compressed = await removeSignatureBackground(imgData, 700);
   return new Promise<void>((resolve) => {
     const img = new Image();
     img.src = compressed;
@@ -41,7 +67,7 @@ const addImageWithFixedSize = async (
       const imgHeight = img.height * scale;
       const centeredX = x + (maxWidth - imgWidth) / 2;
       const centeredY = y + (maxHeight - imgHeight) / 2;
-      doc.addImage(compressed, "JPEG", centeredX, centeredY, imgWidth, imgHeight, undefined, "FAST");
+      doc.addImage(compressed, "PNG", centeredX, centeredY, imgWidth, imgHeight, undefined, "FAST");
       resolve();
     };
     img.onerror = () => resolve();
