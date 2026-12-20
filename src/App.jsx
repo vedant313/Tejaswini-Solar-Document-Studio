@@ -21,6 +21,45 @@ const fileToDataUrl = (file) => new Promise((resolve, reject) => {
   reader.readAsDataURL(file);
 });
 
+const flattenPdfForPrint = async (blob) => {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const loadingTask = pdfjsLib.getDocument({ data: bytes });
+  const pdf = await loadingTask.promise;
+  let output = null;
+
+  try {
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      const scale = 1.25;
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const context = canvas.getContext("2d", { alpha: false });
+      if (!context) throw new Error("Could not prepare the print-style PDF page.");
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: context, viewport }).promise;
+
+      const image = canvas.toDataURL("image/jpeg", 0.62);
+      const pageWidth = viewport.width / scale;
+      const pageHeight = viewport.height / scale;
+      if (!output) {
+        output = new jsPDF({ orientation: pageWidth > pageHeight ? "landscape" : "portrait", unit: "pt", format: [pageWidth, pageHeight], compress: true });
+      } else {
+        output.addPage([pageWidth, pageHeight], pageWidth > pageHeight ? "landscape" : "portrait");
+      }
+      output.addImage(image, "JPEG", 0, 0, pageWidth, pageHeight, undefined, "FAST");
+      canvas.width = 1;
+      canvas.height = 1;
+    }
+  } finally {
+    await loadingTask.destroy();
+  }
+
+  return output ? output.output("blob") : blob;
+};
+
 const emails = ["tejaswinisolarenergy@gmail.com", "tejaswinisolarpune@gmail.com"];
 const initial = {
   consumerName:"", consumerNumber:"", customerMobile:"", address:"", pincode:"",
@@ -409,7 +448,8 @@ export default function App() {
           companyStamp: vendorSignature,
           vendorSignature
         };
-        const blob = await generateModelAgreement(originalForm, false);
+        const sourceBlob = await generateModelAgreement(originalForm, false);
+        const blob = await flattenPdfForPrint(sourceBlob);
         showPdfPreview(blob, "Model Agreement", "model-agreement.pdf");
         setStatus("Model Agreement ready. Review the PDF preview before downloading or signing.");
         return;
@@ -473,13 +513,15 @@ export default function App() {
         vendorSignature
       };
       if (kind === "annexure") {
-        const blob = await generateDCR(originalForm, false);
+        const sourceBlob = await generateDCR(originalForm, false);
+        const blob = await flattenPdfForPrint(sourceBlob);
         showPdfPreview(blob, "Annexure-I", "Annexure-DCR.pdf");
         setStatus("Annexure-I ready. Review the PDF preview before downloading.");
         return;
       }
       if (kind === "wcr") {
-        const blob = await generateWCR(originalForm, false);
+        const sourceBlob = await generateWCR(originalForm, false);
+        const blob = await flattenPdfForPrint(sourceBlob);
         showPdfPreview(blob, "Work Completion Report", "WCR.pdf");
         setStatus("Work Completion Report ready. Review the PDF preview before downloading.");
         return;
