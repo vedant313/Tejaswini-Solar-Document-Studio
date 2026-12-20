@@ -300,7 +300,7 @@ export default function App() {
   };
   const uploadSignature = async (file, type) => {
     if (!file) return;
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) { setStatus("Signature must be PNG, JPG, or WebP."); return; }
+    if (!["image/png", "image/jpeg"].includes(file.type)) { setStatus("Signature must be PNG, JPG, or WebP."); return; }
     if (file.size > 2 * 1024 * 1024) { setStatus("Signature image must be smaller than 2 MB."); return; }
     try {
       const dataUrl = await fileToDataUrl(file);
@@ -521,7 +521,7 @@ export default function App() {
         </div>
         <div className="addPhone"><input value={customPhone} onChange={e=>setCustomPhone(e.target.value)} inputMode="numeric" placeholder="Add another 10-digit mobile number"/><button className="secondary" onClick={addPhone}>＋ Add number</button></div>
         <div className="grid two signatureUploads">
-          <Labeled label="Vendor signature (save once for all customers)"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>uploadSignature(e.target.files?.[0], "vendor")}/></Labeled>
+          <Labeled label="Vendor signature (save once for all customers)"><input type="file" accept="image/png,image/jpeg" onChange={e=>uploadSignature(e.target.files?.[0], "vendor")}/></Labeled>
           <div>{vendorSignature && <><img src={vendorSignature} alt="Saved vendor signature" style={{maxWidth:"220px",maxHeight:"76px",objectFit:"contain",border:"1px solid #ddd",borderRadius:"8px",padding:"6px"}}/><button type="button" className="secondary" onClick={()=>{setVendorSignature("");setStatus("Saved vendor signature removed from this browser.");}}>Remove vendor signature</button></>}</div>
         </div>
       </div>
@@ -563,7 +563,7 @@ export default function App() {
     </section>
     <section className="card signatureCard">
       <div className="sectionHead"><div><span className="step">04</span><h2>Customer signature</h2></div><span className="muted">Upload separately for each customer.</span></div>
-      <Labeled label="Customer signature (PNG / JPG / WebP)"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>uploadSignature(e.target.files?.[0], "customer")}/></Labeled>
+      <Labeled label="Customer signature (PNG / JPG)"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>uploadSignature(e.target.files?.[0], "customer")}/></Labeled>
       {form.customerSignature && <div style={{marginTop:12}}><img src={form.customerSignature} alt="Customer signature preview" style={{maxWidth:"240px",maxHeight:"90px",objectFit:"contain",border:"1px solid #ddd",borderRadius:"8px",padding:"6px"}}/><button type="button" className="secondary" onClick={()=>update("customerSignature","")}>Remove customer signature</button></div>}
     </section>
     <details className="card optionalCard">
