@@ -2,6 +2,25 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { FormData } from "./types";
 
+const compressImageForPdf = (imgData: string, maxDimension = 1200, quality = 0.55) =>
+  new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) return resolve(imgData);
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/jpeg", quality));
+    };
+    img.onerror = () => resolve(imgData);
+    img.src = imgData;
+  });
+
 const addImageWithFixedSize = async (
   doc: jsPDF,
   imgData: string,
@@ -10,16 +29,14 @@ const addImageWithFixedSize = async (
   maxWidth: number,
   maxHeight: number
 ) => {
+  const compressed = await compressImageForPdf(imgData, 700, 0.5);
   return new Promise<void>((resolve) => {
     const img = new Image();
-    img.src = imgData;
-
+    img.src = compressed;
     img.onload = () => {
       let imgWidth = img.width;
       let imgHeight = img.height;
       const aspectRatio = imgWidth / imgHeight;
-
-      // Resize while maintaining aspect ratio
       if (imgWidth > imgHeight) {
         imgWidth = maxWidth;
         imgHeight = maxWidth / aspectRatio;
@@ -27,13 +44,10 @@ const addImageWithFixedSize = async (
         imgHeight = maxHeight;
         imgWidth = maxHeight * aspectRatio;
       }
-
-      // Add image to PDF without compression
-      doc.addImage(imgData, imgData.startsWith("data:image/png") ? "PNG" : "JPEG", x, y, imgWidth, imgHeight);
+      doc.addImage(compressed, "JPEG", x, y, imgWidth, imgHeight, undefined, "FAST");
       resolve();
     };
-
-    img.onerror = () => resolve(); // Continue without breaking if image fails
+    img.onerror = () => resolve();
   });
 };
 
@@ -41,7 +55,7 @@ const addImageWithFixedSize = async (
 
   
 export const generateWCR = async (data: FormData, download = false) => {
-  const doc = new jsPDF();
+  const doc = new jsPDF({ compress: true });
 
   // Set document properties
   doc.setProperties({
@@ -206,15 +220,15 @@ if (data.aadharImage) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.text("Aadhar Card:", left, aadharY - 5);
+  const compressedAadhar = await compressImageForPdf(data.aadharImage, 1200, 0.5);
   const img = new Image();
-  img.src = data.aadharImage;
+  img.src = compressedAadhar;
   await new Promise((resolve) => {
     img.onload = () => {
       const ratio = Math.min(maxWidth / img.width, maxHeight / img.height);
       const width = img.width * ratio;
       const height = img.height * ratio;
-      doc.addImage(data.aadharImage, data.aadharImage.startsWith("data:image/png") ? "PNG" : "JPEG",
-        left, aadharY, width, height);
+      doc.addImage(compressedAadhar, "JPEG", left, aadharY, width, height, undefined, "FAST");
       resolve(true);
     };
     img.onerror = () => resolve(false);
