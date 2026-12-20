@@ -30,7 +30,7 @@ const addImageWithFixedSize = async (
       }
 
       // Add image to PDF without compression
-      doc.addImage(imgData, "JPEG", x, y, imgWidth, imgHeight);
+      doc.addImage(imgData, imgData.startsWith("data:image/png") ? "PNG" : "JPEG", x, y, imgWidth, imgHeight);
       resolve();
     };
 
