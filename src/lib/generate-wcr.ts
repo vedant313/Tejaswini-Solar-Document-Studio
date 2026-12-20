@@ -29,7 +29,7 @@ const addImageWithFixedSize = async (
       }
 
       // Add image to PDF without compression
-      doc.addImage(imgData, "JPEG", x, y, imgWidth, imgHeight);
+      doc.addImage(imgData, imgData.startsWith("data:image/png") ? "PNG" : "JPEG", x, y, imgWidth, imgHeight);
       resolve();
     };
 
@@ -155,14 +155,12 @@ doc.text("Signature", 145, signatureY + 10);
 
 const imagePromises = [];
 
-// Add company stamp (Fixed 40x16)
-if (data.companyStamp) {
-  imagePromises.push(addImageWithFixedSize(doc, data.companyStamp, 35, signatureY - 13, 40, 16));
-}
-
-// Add customer signature (Fixed 40x16)
+// Customer signature in the left box; vendor signature in the right box.
 if (data.customerSignature) {
-  imagePromises.push(addImageWithFixedSize(doc, data.customerSignature, 135, signatureY - 13, 40, 16));
+  imagePromises.push(addImageWithFixedSize(doc, data.customerSignature, 35, signatureY - 13, 40, 16));
+}
+if (data.companyStamp || data.vendorSignature) {
+  imagePromises.push(addImageWithFixedSize(doc, data.vendorSignature || data.companyStamp, 135, signatureY - 13, 40, 16));
 }
 
 // Instead of adding a third page, continue on the second page
