@@ -42,7 +42,30 @@ const removeSignatureBackground = (imgData: string, maxDimension = 700) =>
         data[i + 3] = Math.min(data[i + 3], inkAlpha);
       }
       context.putImageData(pixels, 0, 0);
-      resolve(canvas.toDataURL("image/png"));
+
+      // Crop transparent margins around the actual ink so the signature fills its allotted box.
+      let minX = canvas.width, minY = canvas.height, maxX = -1, maxY = -1;
+      for (let y = 0; y < canvas.height; y++) {
+        for (let x = 0; x < canvas.width; x++) {
+          const alpha = data[(y * canvas.width + x) * 4 + 3];
+          if (alpha > 24) {
+            minX = Math.min(minX, x); minY = Math.min(minY, y);
+            maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) return resolve(canvas.toDataURL("image/png"));
+      const padX = Math.max(3, Math.round((maxX - minX + 1) * 0.04));
+      const padY = Math.max(3, Math.round((maxY - minY + 1) * 0.08));
+      minX = Math.max(0, minX - padX); minY = Math.max(0, minY - padY);
+      maxX = Math.min(canvas.width - 1, maxX + padX); maxY = Math.min(canvas.height - 1, maxY + padY);
+      const cropped = document.createElement("canvas");
+      cropped.width = maxX - minX + 1;
+      cropped.height = maxY - minY + 1;
+      const croppedContext = cropped.getContext("2d");
+      if (!croppedContext) return resolve(canvas.toDataURL("image/png"));
+      croppedContext.drawImage(canvas, minX, minY, cropped.width, cropped.height, 0, 0, cropped.width, cropped.height);
+      resolve(cropped.toDataURL("image/png"));
     };
     img.onerror = () => resolve(imgData);
     img.src = imgData;
